@@ -2,29 +2,11 @@ const $ = (s, r = document) => r.querySelector(s);
 const src = n => `images/${n}.webp`;
 const alt = n => IMAGE_INFO[n]?.alt || "少玖的作品";
 const itemOf = n => ITEMS.find(i => i.images.includes(n));
-const priceText = i => i.prices.map(([k, v]) => `${v} ${k}`).join("／");
 const img = (n, lazy = true) => {
   const i = IMAGE_INFO[n];
   return `<img src="${src(n)}" alt="${alt(n)}"${i ? ` width="${i.w}" height="${i.h}"` : ""}${lazy ? ' loading="lazy"' : ""}>`;
 };
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-/* 公告與跑馬燈：內容重複兩份才能無縫循環 */
-const open = ITEMS.filter(i => i.open), closed = ITEMS.filter(i => !i.open);
-const news = [
-  open.length ? `開放排單中：${open.map(i => i.name).join("、")}` : "目前暫停排單",
-  closed.length && open.length ? `未開放：${closed.map(i => i.name).join("、")}` : "",
-  "委託前請先閱讀注意事項",
-].filter(Boolean).map(t => `<span>${t}</span>`).join("");
-const loop = (el, html, n = 4) => { const h = html.repeat(n); el.innerHTML = `<span style="margin:0">${h}</span><span style="margin:0" aria-hidden="true">${h}</span>`; };
-loop($("#alertText"), news);
-document.querySelectorAll("[data-repeat]").forEach(e => loop(e, e.dataset.repeat.replace("&", "&amp;"), 6));
-loop($("#tags"), ITEMS.map(i => `<span>#${i.short}</span>`).join(""), 5);
-$("#alertClose").onclick = () => $("#alert").remove();
-
-const d = new Date(), p2 = n => String(n).padStart(2, "0");
-$("#date").dateTime = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
-$("#date").innerHTML = `<sup>${p2(d.getMonth() + 1)}</sup>${p2(d.getDate())}<small>${d.getFullYear()}<br>${["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"][d.getDay()]}</small>`;
 
 /* 選單 */
 const burger = $("#burger"), menu = $("#menu");
@@ -33,34 +15,63 @@ burger.onclick = () => setMenu(menu.hidden);
 menu.onclick = e => e.target.matches("a") && setMenu(false);
 addEventListener("keydown", e => { if (e.key === "Escape" && !menu.hidden) { setMenu(false); burger.focus(); } });
 
-/* 輪播：進度環跑完就換下一張 */
-const car = $("#carousel"), pic = $(".slide-img", car), dots = $("#dots");
-let cur = 0;
-pic.innerHTML = HERO.map(([n, , pos]) => `<img src="${src(n)}" alt="${alt(n)}" style="object-position:${pos}">`).join("");
-dots.innerHTML = HERO.map((_, i) => `<button aria-label="第 ${i + 1} 張"><svg class="p" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9"/></svg></button>`).join("") + `<button class="pause" aria-label="暫停輪播"></button>`;
-const dotBtns = [...dots.querySelectorAll("button:not(.pause)")], pause = $(".pause", dots);
-function go(i) {
-  cur = (i + HERO.length) % HERO.length;
-  const it = ITEMS.find(x => x.id === HERO[cur][1]);
-  [...pic.children].forEach((el, k) => { el.style.opacity = k === cur ? 1 : 0; el.ariaHidden = k !== cur; });
-  dotBtns.forEach((b, k) => { b.setAttribute("aria-current", k === cur); b.classList.remove("on"); });
-  void dots.offsetWidth;
-  dotBtns[cur].classList.add("on");
-  $("#slide").href = `#item-${it.id}`;
-  $(".slide-cap b", car).textContent = it.short;
-  $(".slide-cap span", car).textContent = priceText(it);
+/* 翻頁書：每張圖橫跨左右兩頁。第 j 張紙的正面是前一張圖的右半，背面是第 j 張圖的左半 */
+const book = $("#book"), leaves = $("#leaves"), last = HERO.length - 1;
+const half = (k, side) => HERO[k] ? `<span class="face ${side}"><img src="${src(HERO[k][0])}" alt="" draggable="false" style="object-position:${HERO[k][1]}"></span>` : `<span class="face ${side}"></span>`;
+leaves.innerHTML = HERO.concat([0]).map((_, j) => `<div class="leaf">${half(j - 1, "right")}${half(j, "left")}</div>`).join("");
+const sheets = [...leaves.children];
+let cur = Math.min(2, last), riffle = 0;
+function lay() {
+  sheets.forEach((el, j) => {
+    const left = j <= cur, depth = left ? cur - j : j - cur - 1;
+    el.classList.toggle("flipped", left);
+    el.style.setProperty("--d", depth);
+    el.style.removeProperty("--a");
+  });
 }
-dots.addEventListener("animationend", () => go(cur + 1));
-dotBtns.forEach((b, i) => b.onclick = () => go(i));
-$(".prev", car).onclick = () => go(cur - 1);
-$(".next", car).onclick = () => go(cur + 1);
-const canHover = matchMedia("(hover: hover)").matches;
-let stopped = still;
-const sync = () => { car.classList.toggle("stopped", stopped); car.classList.toggle("paused", stopped || (canHover && car.matches(":hover"))); pause.setAttribute("aria-label", stopped ? "播放輪播" : "暫停輪播"); };
-pause.onclick = () => { stopped = !stopped; sync(); };
-car.onmouseenter = car.onmouseleave = sync;
-pause.hidden = still;
-go(0); sync();
+function go(i) {
+  clearTimeout(riffle);
+  const to = (i + HERO.length) % HERO.length;
+  const step = () => {
+    cur += Math.sign(to - cur); lay();
+    if (cur !== to) riffle = setTimeout(step, 110);
+    else $("#bookStatus").textContent = `第 ${cur + 1} 頁，共 ${HERO.length} 頁：${alt(HERO[cur][0])}`;
+  };
+  if (to !== cur) step();
+}
+lay();
+$(".turn-prev").onclick = () => go(cur - 1);
+$(".turn-next").onclick = () => go(cur + 1);
+book.onkeydown = e => { if (e.key === "ArrowLeft") go(cur - 1); if (e.key === "ArrowRight") go(cur + 1); };
+
+/* 拖曳時書頁跟著手指轉，放開後翻過去或彈回來 */
+const REST = 10;
+let drag = null, dragged = false;
+book.onpointerdown = e => { dragged = false; if (e.button === 0) drag = { x: e.clientX, id: e.pointerId, p: 0 }; };
+book.onpointermove = e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const dx = e.clientX - drag.x;
+  if (!dragged) { if (Math.abs(dx) < 8) return; dragged = true; clearTimeout(riffle); book.setPointerCapture(e.pointerId); }
+  const next = dx < 0, sheet = sheets[next ? cur + 1 : cur];
+  if (drag.sheet && drag.sheet !== sheet) { drag.sheet.classList.remove("held"); drag.sheet.style.removeProperty("--a"); }
+  const can = next ? cur < last : cur > 0;
+  drag.p = Math.min(Math.abs(dx) / (book.clientWidth * .6), 1) * (can ? 1 : .12);
+  drag.next = next; drag.sheet = sheet;
+  const turned = REST + drag.p * (180 - REST * 2);
+  sheet.classList.add("held");
+  sheet.style.setProperty("--a", `${next ? -turned : turned - 180}deg`);
+};
+book.onpointerup = book.onpointercancel = e => {
+  if (!drag) return;
+  const { sheet, p, next } = drag; drag = null;
+  if (!sheet) return;
+  sheet.classList.remove("held");
+  void sheet.offsetWidth;
+  p > .22 && e.type === "pointerup" ? go(cur + (next ? 1 : -1)) : lay();
+};
+book.addEventListener("click", e => { if (dragged) { e.stopPropagation(); e.preventDefault(); dragged = false; } }, true);
+/* 進站時自動翻一頁，讓人知道這本書可以翻 */
+if (!still) riffle = setTimeout(() => { if (!drag) go(cur + 1); }, 1100);
 
 /* 觸控左右滑動切換 */
 function swipe(el, prev, next) {
@@ -71,7 +82,6 @@ function swipe(el, prev, next) {
     if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) dx > 0 ? prev() : next();
   }, { passive: true });
 }
-swipe(car, () => go(cur - 1), () => go(cur + 1));
 
 /* 捲動一段距離後才出現回頂按鈕 */
 const topBtn = $(".pagetop"), topState = () => topBtn.classList.toggle("off", scrollY < 500);
@@ -99,7 +109,6 @@ draw();
 /* 品項 */
 $("#items").innerHTML = ITEMS.map(i => `
   <article class="item ${i.open ? "" : "closed"}" id="item-${i.id}">
-    <span class="item-side" aria-hidden="true">${i.images.length} 張範例</span>
     <button class="item-pic" data-item="${i.id}" aria-label="看${i.name}的範例"><img src="${src(i.images[0])}" alt="" loading="lazy" style="object-position:${i.focus}"></button>
     <div class="card">
       <span class="state"><svg><use href="#star"/></svg>${i.open ? "開放排單" : "未開放排單"}</span>
@@ -108,12 +117,12 @@ $("#items").innerHTML = ITEMS.map(i => `
       <p class="scope">繪製範圍：${i.scope}</p>
       <details><summary>品項注意事項</summary><ul>${i.notes.map(n => `<li>${n}</li>`).join("")}</ul></details>
     </div>
-  </article>`).join("");
+  </article>`).join("") + (ITEMS.length % 2 ? '<div class="item-blank" aria-hidden="true"></div>' : "");
 
 /* 流程 */
 const FLOWS = {
-  normal: ["草圖確認後才支付尾款。", [["私訊委託需求"], ["確認細節與報價"], ["支付 50% 訂金", "付款後確定排單"], ["草圖確認", "可免費修改 2 次"], ["支付尾款"], ["完稿確認"], ["信箱交檔"]]],
-  surprise: ["可許願 3~5 種元素和動作，會視構圖採用。", [["私訊委託需求"], ["確認細節與報價"], ["支付全額", "付款後確定排單"], ["完稿確認"], ["信箱交檔"]]],
+  normal: ["草圖確認後才支付尾款", [["私訊委託需求"], ["確認細節與報價"], ["支付 50% 訂金", "付款後確定排單"], ["草圖確認", "可免費修改 2 次"], ["支付尾款"], ["完稿確認"], ["信箱交檔"]]],
+  surprise: ["可許願 3~5 種元素和動作，會視構圖採用", [["私訊委託需求"], ["確認細節與報價"], ["支付全額", "付款後確定排單"], ["完稿確認"], ["信箱交檔"]]],
 };
 function flow(k) {
   $("#flowHint").textContent = FLOWS[k][0];

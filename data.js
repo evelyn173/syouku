@@ -17,7 +17,7 @@ const ITEMS = [
       "畫布以方形為主，有指定尺寸請提早提出",
       "不提供換裝／設計服飾，請自帶服裝設定",
     ],
-    images: ["avatar-1", "avatar-2", "avatar-3", "avatar-4", "avatar-5", "avatar-6", "avatar-7"],
+    images: ["avatar-7", "avatar-1", "avatar-2", "avatar-3", "avatar-4", "avatar-5", "avatar-6"],
   },
   {
     id: "half", name: "直式半身", short: "直式半身", open: true, focus: "50% 15%",
@@ -66,7 +66,7 @@ const ITEMS = [
     images: ["combo-1"],
   },
   {
-    id: "chibi", name: "迷你Q版", short: "Q版", open: false, focus: "50% 58%",
+    id: "chibi", name: "迷你Q版", short: "Q版", open: false, focus: "50% 90%",
     prices: [["單人", "NTD 300+"]],
     scope: "半身／全身",
     notes: [
@@ -113,13 +113,15 @@ const IMAGE_INFO = {
   "chibi-9": { w: 858, h: 1204, alt: "四個貓狗獸耳Q版角色" },
 };
 
-/* 首頁大圖輪播：[圖片, 所屬品項, 裁切重點] */
+/* 首頁翻頁書：[圖片, 裁切重點]，一張圖會橫跨左右兩頁，建議放橫式的圖 */
 const HERO = [
-  ["wide-2", "wide", "50% 30%"],
-  ["avatar-1", "avatar", "50% 50%"],
-  ["half-4", "half", "50% 24%"],
-  ["combo-1", "combo", "50% 12%"],
-  ["wide-4", "wide", "40% 30%"],
+  ["wide-5", "50% 40%"],
+  ["avatar-1", "50% 50%"],
+  ["wide-3", "50% 40%"],
+  ["wide-2", "50% 40%"],
+  ["wide-4", "50% 40%"],
+  ["half-3", "50% 40%"],
+  ["wide-1", "50% 40%"],
 ];
 
 /* 作品集一開始顯示的作品，其餘按「看全部」才展開 */
